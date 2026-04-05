@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#6750A4">
+    <title>Live Tracker - Lacak Lokasi</title>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+
+        /* ========= PANEL YANG BISA DISEMBUNYIKAN ========= */
+        .panel {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            max-height: 70vh;
+            overflow-y: auto;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        /* Panel saat disembunyikan */
+        .panel.collapsed {
+            transform: translateY(calc(100% - 50px));
+            opacity: 0.95;
+        }
+
+        /* Tombol toggle (panah) */
+        .panel-toggle {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,0.9);
+            border-radius: 30px;
+            padding: 5px 12px;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            font-size: 14px;
+            color: #6750A4;
+            border: 1px solid #ddd;
+            z-index: 1001;
+        }
+
+        .panel-toggle i {
+            transition: transform 0.3s;
+        }
+
+        .panel.collapsed .panel-toggle i {
+            transform: rotate(180deg);
+        }
+
+        /* Header dengan Avatar yang bisa diklik */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .avatar-wrapper {
+            position: relative;
+            cursor: pointer;
+        }
+
+        .avatar {
+            width: 48px;
+            height: 48px;
+            background: #6750A4;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            overflow: hidden;
+        }
+
+        .avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .avatar-overlay {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            background: rgba(0,0,0,0.6);
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            color: white;
+        }
+
+        .info {
+            flex: 1;
+        }
+
+        .name {
+            font-size: 16px;
+            font-weight: bold;
+            color: #1a1a1a;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .edit-name {
+            background: none;
+            border: none;
+            color: #999;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .status {
+            font-size: 11px;
+            margin-top: 3px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            color: #666;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            background: #4CAF50;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .location-card {
+            background: rgba(248, 249, 250, 0.8);
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+
+        .location-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #555;
+            margin-bottom: 4px;
+        }
+
+        .location-row i {
+            width: 18px;
+            font-size: 12px;
+            color: #6750A4;
+        }
+
+        .coords {
+            font-family: monospace;
+            font-size: 10px;
+        }
+
+        .section {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .section-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+
+        .btn {
+            padding: 6px 8px;
+            border: none;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+
+        .btn-primary { background: #6750A4; color: white; }
+        .btn-outline { background: white; border: 1px solid #6750A4; color: #6750A4; }
+        .btn-danger { background: #dc3545; color: white; }
+        .btn-warning { background: #ff9800; color: white; }
+        .btn-success { background: #4CAF50; color: white; }
+
+        .voice-list {
+            max-height: 100px;
+            overflow-y: auto;
+            font-size: 11px;
+        }
+
+        .voice-item {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 6px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .geofence-status {
+            background: #fff3e0;
+            border-radius: 8px;
+            padding: 6px;
+            font-size: 10px;
+            margin-top: 6px;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 3000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.show { display: flex; }
+        .modal-content {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            width: 90%;
+            max-width: 300px;
+            text-align: center;
+        }
+
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: white;
+            border-radius: 12px;
+            padding: 12px;
+            z-index: 2000;
+            transform: translateY(-120%);
+            transition: transform 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-left: 4px solid;
+            font-size: 13px;
+        }
+        .toast.show { transform: translateY(0); }
+
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 40px;
+            z-index: 3000;
+            display: none;
+        }
+
+        @media (min-width: 768px) {
+            .panel {
+                left: 20px;
+                right: auto;
+                width: 340px;
+            }
+            .toast {
+                left: auto;
+                right: 20px;
+                width: 320px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <!-- Panel yang bisa di-collapse -->
+    <div class="panel" id="infoPanel">
+        <div class="panel-toggle" id="panelToggle">
+            <i class="fas fa-chevron-up"></i>
+        </div>
+
+        <div class="header">
+            <div class="avatar-wrapper" id="avatarWrapper">
+                <div class="avatar" id="avatar"><i class="fas fa-heart"></i></div>
+                <div class="avatar-overlay"><i class="fas fa-camera"></i></div>
+            </div>
+            <div class="info">
+                <div class="name">
+                    <span id="partnerName">Pacar Saya 💕</span>
+                    <button class="edit-name" id="editNameBtn"><i class="fas fa-pencil-alt"></i></button>
+                </div>
+                <div class="status">
+                    <div class="status-dot"></div>
+                    <span id="statusText">Mencari lokasi...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="location-card">
+            <div class="location-row"><i class="fas fa-map-marker-alt"></i> <span id="locationText">-</span></div>
+            <div class="location-row coords"><i class="fas fa-globe"></i> <span id="coordsText">-</span></div>
+            <div class="location-row"><i class="fas fa-chart-line"></i> <span id="accuracyText">-</span></div>
+        </div>
+
+        <!-- Voice Note -->
+        <div class="section">
+            <div class="section-title"><i class="fas fa-microphone"></i> Voice Note</div>
+            <div class="btn-group">
+                <button class="btn btn-danger" id="uploadBtn"><i class="fas fa-upload"></i> Upload</button>
+                <button class="btn btn-outline" id="playAllBtn" disabled>Play All</button>
+                <button class="btn btn-outline" id="clearAllBtn" disabled>Hapus</button>
+            </div>
+            <div class="voice-list" id="voiceList">
+                <div style="text-align:center; padding:8px;">Upload file suara</div>
+            </div>
+            <input type="file" id="audioFileInput" accept="audio/*" style="display:none">
+        </div>
+
+        <!-- Geofence -->
+        <div class="section">
+            <div class="section-title"><i class="fas fa-home"></i> Geofence</div>
+            <div class="btn-group">
+                <button class="btn btn-warning" id="setHomeBtn">Set Rumah</button>
+                <button class="btn btn-outline" id="clearHomeBtn">Hapus</button>
+            </div>
+            <div class="geofence-status" id="geofenceStatus">Belum ada rumah</div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-primary" id="centerBtn"><i class="fas fa-crosshairs"></i> Pusatkan</button>
+            <button class="btn btn-success" id="shareBtn"><i class="fas fa-share-alt"></i> Share</button>
+        </div>
+
+        <div style="text-align:center; font-size:9px; margin-top:6px;" id="lastUpdate">Belum ada update</div>
+    </div>
+
+    <!-- Modal Photo -->
+    <div class="modal" id="photoModal">
+        <div class="modal-content">
+            <h4>Ganti Foto</h4>
+            <div class="btn-group" style="flex-direction:column;">
+                <button class="btn btn-primary" id="uploadPhotoBtn">Pilih dari Galeri</button>
+                <button class="btn btn-outline" id="removePhotoBtn">Hapus Foto</button>
+                <button class="btn btn-outline" id="cancelPhotoBtn">Batal</button>
+            </div>
+            <input type="file" id="photoFileInput" accept="image/*" style="display:none">
+        </div>
+    </div>
+
+    <!-- Modal Name -->
+    <div class="modal" id="nameModal">
+        <div class="modal-content">
+            <h4>Ganti Nama</h4>
+            <input type="text" id="partnerNameInput" style="width:100%; padding:8px; margin:10px 0; border-radius:8px; border:1px solid #ddd;">
+            <div class="btn-group">
+                <button class="btn btn-primary" id="saveNameBtn">Simpan</button>
+                <button class="btn btn-outline" id="cancelNameBtn">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"><div id="toastIcon"></div><div><div id="toastTitle"></div><div id="toastMessage"></div></div></div>
+    <div class="loading" id="loading"><i class="fas fa-spinner fa-pulse"></i> Loading...</div>
+
+    <script>
+        // ============ VARIABLES ============
+        let map, marker, accuracyCircle, watchId, currentPosition = null, homeLocation = null, wasInsideHome = true;
+        let voiceNotes = [], currentAudio = null;
+        let profilePhoto = null, partnerName = "Pacar Saya 💕";
+
+        // ============ PROFILE ============
+        function loadProfile() {
+            const savedPhoto = localStorage.getItem('profilePhoto');
+            const savedName = localStorage.getItem('partnerName');
+            if (savedPhoto && savedPhoto !== 'null') {
+                profilePhoto = savedPhoto;
+                document.getElementById('avatar').innerHTML = `<img src="${savedPhoto}">`;
+            }
+            if (savedName) {
+                partnerName = savedName;
+                document.getElementById('partnerName').innerText = partnerName;
+            }
+        }
+        function saveProfilePhoto(data) { localStorage.setItem('profilePhoto', data); document.getElementById('avatar').innerHTML = `<img src="${data}">`; showToast('Foto tersimpan'); }
+        function removeProfilePhoto() { localStorage.removeItem('profilePhoto'); document.getElementById('avatar').innerHTML = '<i class="fas fa-heart"></i>'; showToast('Foto dihapus'); }
+        function savePartnerName(name) { if(name.trim()){ partnerName=name.trim(); localStorage.setItem('partnerName',partnerName); document.getElementById('partnerName').innerText=partnerName; showToast('Nama tersimpan'); } }
+
+        // ============ MAP ============
+        function initMap() {
+            map = L.map('map').setView([-6.2088,106.8456],13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+        }
+
+        // ============ VOICE NOTE ============
+        function uploadAudioFile(file) {
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                voiceNotes.push({ data:e.target.result, name:file.name, size:(file.size/1024).toFixed(1), timestamp:new Date().toLocaleTimeString(), date:new Date().toLocaleDateString() });
+                saveVoiceNotes(); renderVoiceList();
+                showToast(`"${file.name}" ditambahkan`);
+            };
+            reader.readAsDataURL(file);
+        }
+        function renderVoiceList() {
+            const container = document.getElementById('voiceList');
+            if(voiceNotes.length===0){ container.innerHTML='<div style="text-align:center; padding:8px;">Upload file suara</div>'; document.getElementById('playAllBtn').disabled=true; document.getElementById('clearAllBtn').disabled=true; return; }
+            document.getElementById('playAllBtn').disabled=false; document.getElementById('clearAllBtn').disabled=false;
+            container.innerHTML = voiceNotes.map((n,i)=>`<div class="voice-item"><div style="display:flex; gap:6px;"><i class="fas fa-music"></i><div><div>${escapeHtml(n.name)}</div><div style="font-size:9px;">${n.timestamp} ${n.size}KB</div></div></div><div><button class="play-btn" onclick="playVoiceNote(${i})"><i class="fas fa-play"></i></button><button class="delete-btn" onclick="deleteVoiceNote(${i})"><i class="fas fa-trash"></i></button></div></div>`).join('');
+        }
+        window.playVoiceNote = function(i){ if(currentAudio) currentAudio.pause(); currentAudio = new Audio(voiceNotes[i].data); currentAudio.play(); showToast('Memutar '+voiceNotes[i].name); };
+        window.deleteVoiceNote = function(i){ if(confirm('Hapus?')){ voiceNotes.splice(i,1); saveVoiceNotes(); renderVoiceList(); showToast('Dihapus'); } };
+        function playAllVoiceNotes(){ if(voiceNotes.length===0) return; let idx=0; function next(){ if(idx>=voiceNotes.length){ showToast('Selesai'); return; } let a=new Audio(voiceNotes[idx].data); currentAudio=a; a.play(); a.onended=()=>{ idx++; next(); }; } if(currentAudio) currentAudio.pause(); next(); }
+        function clearAllVoiceNotes(){ if(confirm('Hapus semua?')){ voiceNotes=[]; saveVoiceNotes(); renderVoiceList(); if(currentAudio) currentAudio.pause(); showToast('Semua dihapus'); } }
+        function saveVoiceNotes(){ localStorage.setItem('voiceNotes',JSON.stringify(voiceNotes)); }
+        function loadVoiceNotes(){ let s=localStorage.getItem('voiceNotes'); if(s){ voiceNotes=JSON.parse(s); renderVoiceList(); } }
+        function escapeHtml(t){ let d=document.createElement('div'); d.textContent=t; return d.innerHTML; }
+
+        // ============ GEOFENCE ============
+        function setHomeLocation(){
+            if(currentPosition){
+                homeLocation={lat:currentPosition.lat,lng:currentPosition.lng};
+                localStorage.setItem('homeLocation',JSON.stringify(homeLocation));
+                if(window.homeCircle) map.removeLayer(window.homeCircle);
+                window.homeCircle = L.circle([homeLocation.lat,homeLocation.lng],{color:'#ff9800',fillColor:'#ff9800',fillOpacity:0.15,radius:100}).addTo(map);
+                L.marker([homeLocation.lat,homeLocation.lng],{icon:L.divIcon({html:'<i class="fas fa-home" style="font-size:18px; color:#ff9800;"></i>',iconSize:[20,20]})}).addTo(map).bindPopup('🏠 Rumah');
+                document.getElementById('geofenceStatus').innerHTML=`Rumah diset ${homeLocation.lat.toFixed(6)}°,${homeLocation.lng.toFixed(6)}°`;
+                showToast('Rumah disimpan');
+                wasInsideHome=true;
+            } else showToast('Lokasi belum tersedia','warning');
+        }
+        function clearHomeLocation(){ homeLocation=null; localStorage.removeItem('homeLocation'); if(window.homeCircle) map.removeLayer(window.homeCircle); document.getElementById('geofenceStatus').innerHTML='Belum ada rumah'; showToast('Rumah dihapus'); }
+        function loadHomeLocation(){ let s=localStorage.getItem('homeLocation'); if(s){ homeLocation=JSON.parse(s); window.homeCircle = L.circle([homeLocation.lat,homeLocation.lng],{color:'#ff9800',fillOpacity:0.15,radius:100}).addTo(map); L.marker([homeLocation.lat,homeLocation.lng],{icon:L.divIcon({html:'<i class="fas fa-home"></i>',iconSize:[20,20]})}).addTo(map); document.getElementById('geofenceStatus').innerHTML='Rumah tersimpan'; } }
+        function checkGeofence(lat,lng){
+            if(!homeLocation) return;
+            const R=6371e3; const φ1=lat*Math.PI/180, φ2=homeLocation.lat*Math.PI/180, Δφ=(homeLocation.lat-lat)*Math.PI/180, Δλ=(homeLocation.lng-lng)*Math.PI/180;
+            const a=Math.sin(Δφ/2)**2+Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2, c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)), dist=R*c;
+            const inside=dist<=100;
+            if(wasInsideHome && !inside){ showToast('⚠️ Keluar rumah!',`Jarak ${Math.round(dist)}m`,'warning'); playSound(); wasInsideHome=false; }
+            else if(!wasInsideHome && inside){ showToast('🏠 Kembali ke rumah','Selamat datang','success'); wasInsideHome=true; }
+            document.getElementById('geofenceStatus').innerHTML = inside ? `📍 Dalam rumah (${Math.round(dist)}m)` : `🚶 Luar rumah (${Math.round(dist)}m)`;
+        }
+        function playSound(){ try{ let ctx=new (AudioContext||webkitAudioContext)(), osc=ctx.createOscillator(), gain=ctx.createGain(); osc.connect(gain); gain.connect(ctx.destination); osc.frequency.value=880; gain.gain.value=0.3; osc.start(); gain.gain.exponentialRampToValueAtTime(0.00001,ctx.currentTime+0.8); osc.stop(ctx.currentTime+0.8); }catch(e){} }
+
+        // ============ LOCATION ============
+        function updateUI(pos){
+            let {latitude:lat,longitude:lng,accuracy}=pos.coords;
+            currentPosition={lat,lng,accuracy,timestamp:new Date()};
+            document.getElementById('locationText').innerText=`${lat.toFixed(6)}°, ${lng.toFixed(6)}°`;
+            document.getElementById('coordsText').innerText=`${lat.toFixed(6)}°, ${lng.toFixed(6)}°`;
+            document.getElementById('accuracyText').innerText=`Akurasi ±${Math.round(accuracy)}m`;
+            document.getElementById('lastUpdate').innerText=`Update ${new Date().toLocaleTimeString()}`;
+            document.getElementById('statusText').innerText=`Live (${Math.round(accuracy)}m)`;
+            let icon=L.divIcon({html:'<div style="background:#6750A4; width:28px; height:28px; border-radius:50%; border:2px solid white; display:flex; align-items:center; justify-content:center;"><i class="fas fa-heart" style="color:white; font-size:12px;"></i></div>',iconSize:[28,28],iconAnchor:[14,14]});
+            if(marker) map.removeLayer(marker);
+            marker=L.marker([lat,lng],{icon}).addTo(map).bindPopup(`<b>${partnerName}</b><br>${lat.toFixed(6)}°,${lng.toFixed(6)}°`);
+            if(accuracyCircle) accuracyCircle.setLatLng([lat,lng]).setRadius(accuracy);
+            else accuracyCircle=L.circle([lat,lng],{color:'#6750A4',fillColor:'#6750A4',fillOpacity:0.1,radius:accuracy}).addTo(map);
+            if(!window.mapCentered){ map.setView([lat,lng],15); window.mapCentered=true; }
+            checkGeofence(lat,lng);
+        }
+        function startTracking(){
+            if(!navigator.geolocation){ alert('GPS tidak didukung'); return; }
+            document.getElementById('loading').style.display='block';
+            let opt={enableHighAccuracy:true,timeout:10000,maximumAge:0};
+            function success(pos){ document.getElementById('loading').style.display='none'; updateUI(pos); if(watchId) navigator.geolocation.clearWatch(watchId); watchId=navigator.geolocation.watchPosition(updateUI,err,opt); }
+            function err(e){ document.getElementById('loading').style.display='none'; let msg=e.code===1?'Izin ditolak':'Error GPS'; document.getElementById('statusText').innerText=msg; showToast(msg,'warning'); }
+            navigator.geolocation.getCurrentPosition(success,err,opt);
+        }
+        function centerMap(){ if(currentPosition){ map.setView([currentPosition.lat,currentPosition.lng],15); marker.openPopup(); } else showToast('Lokasi belum ada'); }
+        function shareLocation(){ if(currentPosition){ let txt=`📍 ${partnerName}: https://maps.google.com/?q=${currentPosition.lat},${currentPosition.lng}`; if(navigator.share) navigator.share({title:'Lokasi',text:txt}); else navigator.clipboard.writeText(txt).then(()=>showToast('Disalin')); } }
+
+        // ============ TOAST ============
+        function showToast(msg,type='success'){ let toast=document.getElementById('toast'); let icon=type==='warning'?'⚠️':type==='success'?'✅':'ℹ️'; document.getElementById('toastIcon').innerHTML=icon; document.getElementById('toastTitle').innerText=type==='warning'?'Peringatan':type==='success'?'Berhasil':'Info'; document.getElementById('toastMessage').innerText=msg; toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'),3000); }
+
+        // ============ PANEL TOGGLE ============
+        function togglePanel(){ document.getElementById('infoPanel').classList.toggle('collapsed'); }
+        document.getElementById('panelToggle').addEventListener('click',togglePanel);
+
+        // ============ EVENT LISTENERS ============
+        document.getElementById('centerBtn').addEventListener('click',centerMap);
+        document.getElementById('shareBtn').addEventListener('click',shareLocation);
+        document.getElementById('setHomeBtn').addEventListener('click',setHomeLocation);
+        document.getElementById('clearHomeBtn').addEventListener('click',clearHomeLocation);
+        document.getElementById('playAllBtn').addEventListener('click',playAllVoiceNotes);
+        document.getElementById('clearAllBtn').addEventListener('click',clearAllVoiceNotes);
+        document.getElementById('uploadBtn').addEventListener('click',()=>document.getElementById('audioFileInput').click());
+        document.getElementById('audioFileInput').addEventListener('change',e=>{ if(e.target.files[0]) uploadAudioFile(e.target.files[0]); e.target.value=''; });
+        // Profile
+        document.getElementById('avatarWrapper').addEventListener('click',()=>document.getElementById('photoModal').classList.add('show'));
+        document.getElementById('uploadPhotoBtn').addEventListener('click',()=>document.getElementById('photoFileInput').click());
+        document.getElementById('photoFileInput').addEventListener('change',e=>{ if(e.target.files[0]){ let fr=new FileReader(); fr.onload=ev=>{ saveProfilePhoto(ev.target.result); document.getElementById('photoModal').classList.remove('show'); }; fr.readAsDataURL(e.target.files[0]); } });
+        document.getElementById('removePhotoBtn').addEventListener('click',()=>{ removeProfilePhoto(); document.getElementById('photoModal').classList.remove('show'); });
+        document.getElementById('cancelPhotoBtn').addEventListener('click',()=>document.getElementById('photoModal').classList.remove('show'));
+        document.getElementById('editNameBtn').addEventListener('click',()=>{ document.getElementById('partnerNameInput').value=partnerName; document.getElementById('nameModal').classList.add('show'); });
+        document.getElementById('saveNameBtn').addEventListener('click',()=>{ savePartnerName(document.getElementById('partnerNameInput').value); document.getElementById('nameModal').classList.remove('show'); });
+        document.getElementById('cancelNameBtn').addEventListener('click',()=>document.getElementById('nameModal').classList.remove('show'));
+        // close modal luar
+        document.getElementById('photoModal').addEventListener('click',e=>{ if(e.target===document.getElementById('photoModal')) document.getElementById('photoModal').classList.remove('show'); });
+        document.getElementById('nameModal').addEventListener('click',e=>{ if(e.target===document.getElementById('nameModal')) document.getElementById('nameModal').classList.remove('show'); });
+
+        // ============ INIT ============
+        function init(){ initMap(); loadVoiceNotes(); loadHomeLocation(); loadProfile(); startTracking(); }
+        init();
+    </script>
+</body>
+</html>
